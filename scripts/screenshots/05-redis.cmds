@@ -1,9 +1,9 @@
-curl -s -o /dev/null -w '%{http_code} %{time_total}s  first read\n' 'localhost:8082/api/products?page=0&size=8'
+curl -s -o /dev/null -w '%{http_code} %{time_total}s  first read\n' 'localhost:8082/api/products?page=0&size=5'
 
-curl -s -o /dev/null -w '%{http_code} %{time_total}s  from Redis\n' 'localhost:8082/api/products?page=0&size=8'
+curl -s -o /dev/null -w '%{http_code} %{time_total}s  from Redis\n' 'localhost:8082/api/products?page=0&size=5'
 
 docker compose exec -T redis redis-cli --scan --pattern 'product*'
 
-docker compose exec -T redis redis-cli TTL 'products::0:8'
+docker compose exec -T redis redis-cli TTL 'products::0:5'
 
-docker compose exec -T redis redis-cli --raw GET 'products::0:8' | jq -c '.content[:3][] | {sku, name, priceCents, stock}'
+docker compose exec -T redis redis-cli --raw GET 'products::0:5' | jq -c '.content[:3][] | {sku, name, priceCents, stock}'
