@@ -3,6 +3,7 @@ package io.github.maxmuthee.orderflow.payment.payment;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import io.github.maxmuthee.orderflow.common.events.OrderCancelledEvent;
 import io.github.maxmuthee.orderflow.common.events.OrderCreatedEvent;
 import io.github.maxmuthee.orderflow.common.events.Topics;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -35,6 +36,11 @@ class OrderEventsHandler {
             var event = json.readValue(record.value(), OrderCreatedEvent.class);
             if (firstTime(event.eventId())) {
                 payments.charge(event);
+            }
+        } else if (OrderCancelledEvent.TYPE.equals(type)) {
+            var event = json.readValue(record.value(), OrderCancelledEvent.class);
+            if (firstTime(event.eventId())) {
+                payments.refundIfCharged(event);
             }
         }
     }

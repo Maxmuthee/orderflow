@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import io.github.maxmuthee.orderflow.common.events.OrderCancelledEvent;
 import io.github.maxmuthee.orderflow.common.events.OrderCreatedEvent;
 import io.github.maxmuthee.orderflow.common.events.PaymentResultEvent;
 import io.github.maxmuthee.orderflow.common.events.Topics;
@@ -54,6 +55,23 @@ public class PaymentService {
         publish(payment, outcome.succeeded() ? PaymentResultEvent.Status.SUCCEEDED : PaymentResultEvent.Status.FAILED);
         log.info("order {} charged: {} {}", order.orderId(), status, outcome.failureReason() == null ? ""
                 : outcome.failureReason());
+    }
+
+    /**
+     * Compensation: the customer cancelled, but the charge may already have gone through
+     * (both events sit on one partition, so the charge is always handled first). Refund it.
+     */
+    @Transactional
+    public void refundIfCharged(OrderCancelledEvent cancelled) {
+        payments.findByOrderId(cancelled.orderId())
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
+                .ifPresent(p -> {
+                    p.refund();
+                    notify(p.getCustomerId(), p.getOrderId(), null, "Order " + shortRef(p.getOrderId())
+                            + " was cancelled. " + money(p.getCurrency(), p.getAmountCents()) + " has been refunded.");
+                    publish(p, PaymentResultEvent.Status.REFUNDED);
+                    log.info("order {} cancelled after payment, refunded", p.getOrderId());
+                });
     }
 
     void notify(UUID customerId, UUID orderId, String email, String message) {
