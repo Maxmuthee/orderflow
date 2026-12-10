@@ -6,22 +6,27 @@ set -euo pipefail
 AUTH=${AUTH_URL:-http://localhost:8081}
 ORDERS=${ORDER_URL:-http://localhost:8082}
 PAYMENTS=${PAYMENT_URL:-http://localhost:8083}
-EMAIL="amina.$(date +%s)@example.co.ke"
+EMAIL=${DEMO_EMAIL:-amina.wanjiru@example.co.ke}
+PASSWORD=Nyama-choma-2026
 
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\033[31mFAILED: %s\033[0m\n' "$*"; exit 1; }
-kes() { awk -v c="$1" 'BEGIN { printf "KES %\047.2f", c / 100 }'; }
+# KES 5,097.00 whatever the locale (printf's thousands flag depends on it)
+kes() { printf 'KES %s.%02d' "$(echo $(( $1 / 100 )) | sed ':a;s/\B[0-9]\{3\}\>/,&/;ta')" $(( $1 % 100 )); }
 
 bold "1. Amina signs up and logs in"
-curl -sf "$AUTH/api/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$EMAIL\",\"password\":\"Nyama-choma-2026\",\"fullName\":\"Amina Wanjiru\"}" >/dev/null
+# 409 on a second run just means she already has an account
+curl -s -o /dev/null "$AUTH/api/auth/register" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"fullName\":\"Amina Wanjiru\"}"
 TOKEN=$(curl -sf "$AUTH/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$EMAIL\",\"password\":\"Nyama-choma-2026\"}" | jq -r .accessToken)
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
 echo "   $EMAIL  ->  access token ${TOKEN:0:24}..."
 
 bold "2. She browses the catalog (public, cached in Redis)"
 CATALOG=$(curl -sf "$ORDERS/api/products?size=8")
-echo "$CATALOG" | jq -r '.content[] | "   \(.sku | .[0:14] | . + (" " * (14 - length)))  \(.name | .[0:32] | . + (" " * (32 - length)))  KES \(.priceCents / 100)"'
+echo "$CATALOG" | jq -r '.content[] | [.sku, .name, .priceCents] | @tsv' | while IFS=$'\t' read -r sku name cents; do
+  printf '   %-14s  %-32s %14s\n' "$sku" "$name" "$(kes "$cents")"
+done
 KETTLE=$(echo "$CATALOG" | jq -r '.content[] | select(.sku=="KTL-ELEC-17") | .id')
 TEA=$(echo "$CATALOG" | jq -r '.content[] | select(.sku=="TEA-KTDA-1KG") | .id')
 
@@ -62,7 +67,9 @@ echo "   order ${DECLINED:0:8}  status $STATUS  (stock returned to the shelf)"
 
 bold "7. Her orders, newest first (keyset pagination)"
 curl -sf "$ORDERS/api/orders?limit=5" -H "Authorization: Bearer $TOKEN" \
-  | jq -r '.items[] | "   \(.id[0:8])  \(.status | . + (" " * (15 - length)))  \(.itemCount) item(s)  KES \(.totalCents / 100)"'
+  | jq -r '.items[] | [.id[0:8], .status, .itemCount, .totalCents] | @tsv' | while IFS=$'\t' read -r id st n cents; do
+    printf '   %s  %-15s %s item(s) %14s\n' "$id" "$st" "$n" "$(kes "$cents")"
+  done
 
 bold "8. Guardrails"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' "$ORDERS/api/orders" -H 'Content-Type: application/json' -d '{}')
