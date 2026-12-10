@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -32,6 +34,16 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             limit :limit
             """, nativeQuery = true)
     List<OrderSummaryRow> findPageAfter(UUID customerId, Instant at, UUID id, int limit);
+
+    /** Offset paging for the admin screen, which needs page numbers and a total count. */
+    @Query(value = """
+            select new io.github.maxmuthee.orderflow.order.order.OrderViews$OrderSummary(
+                o.id, o.status, o.totalCents, o.currency, size(o.items), o.createdAt)
+            from Order o
+            where (:status is null or o.status = :status)
+            order by o.createdAt desc
+            """, countQuery = "select count(o) from Order o where (:status is null or o.status = :status)")
+    Page<OrderViews.OrderSummary> findSummaries(OrderStatus status, Pageable pageable);
 
     interface OrderSummaryRow {
         UUID getId();

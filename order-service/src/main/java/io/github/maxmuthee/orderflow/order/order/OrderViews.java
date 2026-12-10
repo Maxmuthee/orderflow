@@ -48,6 +48,11 @@ public final class OrderViews {
 
     public record OrderSummary(UUID id, OrderStatus status, long totalCents, String currency, long itemCount,
                                Instant createdAt) {
+        /** Matches the JPQL constructor expression, where size() is an int. */
+        public OrderSummary(UUID id, OrderStatus status, long totalCents, String currency, int itemCount,
+                            Instant createdAt) {
+            this(id, status, totalCents, currency, (long) itemCount, createdAt);
+        }
     }
 
     /** nextCursor is null on the last page. */
