@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import io.github.maxmuthee.orderflow.common.events.OrderCancelledEvent;
 import io.github.maxmuthee.orderflow.common.events.OrderCreatedEvent;
 import io.github.maxmuthee.orderflow.common.events.Topics;
 import io.github.maxmuthee.orderflow.common.outbox.OutboxWriter;
@@ -102,5 +103,29 @@ public class OrderService {
                 r.getCreatedAt())).toList();
         String next = more ? new OrderCursor(page.getLast().createdAt(), page.getLast().id()).encode() : null;
         return new OrderList(page, next);
+    }
+
+    /** Only unpaid orders can be cancelled. Stock goes back and payment-service is told. */
+    @Transactional
+    public OrderView cancel(UUID orderId, UUID callerId, boolean admin) {
+        Order order = orders.findWithItemsById(orderId).orElseThrow(() -> ApiException.notFound("Order"));
+        if (!order.getCustomerId().equals(callerId) && !admin) {
+            throw ApiException.notFound("Order");
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw ApiException.conflict("Only orders awaiting payment can be cancelled; this one is "
+                    + order.getStatus());
+        }
+        order.moveTo(OrderStatus.CANCELLED);
+        restock(order);
+        outbox.append(order.getId(), OrderCancelledEvent.TYPE, Topics.ORDER_EVENTS,
+                new OrderCancelledEvent(UUID.randomUUID(), order.getId(), order.getCustomerId(), Instant.now()));
+        return OrderView.of(order);
+    }
+
+    void restock(Order order) {
+        order.getItems().stream()
+                .sorted((a, b) -> a.getProductId().compareTo(b.getProductId()))
+                .forEach(i -> products.returnStock(i.getProductId(), i.getQuantity()));
     }
 }

@@ -64,4 +64,10 @@ class OrderController {
         }
         return order;
     }
+
+    @PostMapping("/{id}/cancel")
+    @Operation(summary = "Cancel an order that is still awaiting payment")
+    OrderView cancel(@PathVariable UUID id, Authentication auth) {
+        return orders.cancel(id, JwtRoles.userId(auth), JwtRoles.isAdmin(auth));
+    }
 }
