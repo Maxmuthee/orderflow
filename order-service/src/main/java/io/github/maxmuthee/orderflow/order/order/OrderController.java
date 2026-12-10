@@ -5,6 +5,7 @@ import java.util.UUID;
 import io.github.maxmuthee.orderflow.common.security.JwtRoles;
 import io.github.maxmuthee.orderflow.common.web.ApiException;
 import io.github.maxmuthee.orderflow.order.order.OrderViews.CreateOrder;
+import io.github.maxmuthee.orderflow.order.order.OrderViews.OrderList;
 import io.github.maxmuthee.orderflow.order.order.OrderViews.OrderView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -43,6 +45,13 @@ class OrderController {
         }
         var placed = orders.place(JwtRoles.userId(auth), JwtRoles.email(auth), req, idempotencyKey);
         return ResponseEntity.status(placed.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(placed.order());
+    }
+
+    @GetMapping
+    @Operation(summary = "The caller's orders, newest first. Pass nextCursor back as cursor for the next page.")
+    OrderList mine(@RequestParam(required = false) String cursor, @RequestParam(defaultValue = "20") int limit,
+                   Authentication auth) {
+        return orders.listMine(JwtRoles.userId(auth), cursor, Math.clamp(limit, 1, 100));
     }
 
     @GetMapping("/{id}")

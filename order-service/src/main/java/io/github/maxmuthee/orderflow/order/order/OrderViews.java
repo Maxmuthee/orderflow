@@ -45,4 +45,12 @@ public final class OrderViews {
     /** Returned by POST /api/orders; replayed tells the client this Idempotency-Key was seen before. */
     public record Placed(OrderView order, boolean replayed) {
     }
+
+    public record OrderSummary(UUID id, OrderStatus status, long totalCents, String currency, long itemCount,
+                               Instant createdAt) {
+    }
+
+    /** nextCursor is null on the last page. */
+    public record OrderList(List<OrderSummary> items, String nextCursor) {
+    }
 }

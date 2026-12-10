@@ -14,6 +14,8 @@ import io.github.maxmuthee.orderflow.common.events.Topics;
 import io.github.maxmuthee.orderflow.common.outbox.OutboxWriter;
 import io.github.maxmuthee.orderflow.common.web.ApiException;
 import io.github.maxmuthee.orderflow.order.order.OrderViews.CreateOrder;
+import io.github.maxmuthee.orderflow.order.order.OrderViews.OrderList;
+import io.github.maxmuthee.orderflow.order.order.OrderViews.OrderSummary;
 import io.github.maxmuthee.orderflow.order.order.OrderViews.OrderView;
 import io.github.maxmuthee.orderflow.order.order.OrderViews.Placed;
 import io.github.maxmuthee.orderflow.order.product.Product;
@@ -85,5 +87,20 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderView get(UUID id) {
         return orders.findWithItemsById(id).map(OrderView::of).orElseThrow(() -> ApiException.notFound("Order"));
+    }
+
+    @Transactional(readOnly = true)
+    public OrderList listMine(UUID customerId, String cursor, int limit) {
+        // no cursor = start above the newest possible row
+        OrderCursor from = cursor == null ? new OrderCursor(Instant.parse("9999-12-31T00:00:00Z"),
+                new UUID(-1L, -1L)) : OrderCursor.decode(cursor);
+        // fetch one extra row to learn whether another page exists
+        var rows = orders.findPageAfter(customerId, from.createdAt(), from.id(), limit + 1);
+        boolean more = rows.size() > limit;
+        List<OrderSummary> page = rows.stream().limit(limit).map(r -> new OrderSummary(r.getId(),
+                OrderStatus.valueOf(r.getStatus()), r.getTotalCents(), r.getCurrency(), r.getItemCount(),
+                r.getCreatedAt())).toList();
+        String next = more ? new OrderCursor(page.getLast().createdAt(), page.getLast().id()).encode() : null;
+        return new OrderList(page, next);
     }
 }
