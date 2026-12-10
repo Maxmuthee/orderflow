@@ -7,6 +7,11 @@ import io.github.maxmuthee.orderflow.order.product.ProductViews.CreateProduct;
 import io.github.maxmuthee.orderflow.order.product.ProductViews.ProductPage;
 import io.github.maxmuthee.orderflow.order.product.ProductViews.ProductView;
 import io.github.maxmuthee.orderflow.order.product.ProductViews.UpdateProduct;
+import io.github.maxmuthee.orderflow.order.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -21,6 +26,7 @@ public class ProductService {
         this.products = products;
     }
 
+    @Cacheable(cacheNames = CacheConfig.PRODUCTS, key = "#page + ':' + #size")
     @Transactional(readOnly = true)
     public ProductPage list(int page, int size) {
         var result = products.findByActiveTrue(PageRequest.of(page, size, Sort.by("name")));
@@ -28,11 +34,13 @@ public class ProductService {
                 result.getTotalElements(), result.getTotalPages());
     }
 
+    @Cacheable(cacheNames = CacheConfig.PRODUCT, key = "#id")
     @Transactional(readOnly = true)
     public ProductView get(UUID id) {
         return products.findById(id).map(ProductView::of).orElseThrow(() -> ApiException.notFound("Product"));
     }
 
+    @CacheEvict(cacheNames = CacheConfig.PRODUCTS, allEntries = true)
     @Transactional
     public ProductView create(CreateProduct req) {
         if (products.existsBySku(req.sku())) {
@@ -42,6 +50,8 @@ public class ProductService {
                 req.stock())));
     }
 
+    @Caching(put = @CachePut(cacheNames = CacheConfig.PRODUCT, key = "#id"),
+            evict = @CacheEvict(cacheNames = CacheConfig.PRODUCTS, allEntries = true))
     @Transactional
     public ProductView update(UUID id, UpdateProduct req) {
         Product p = products.findById(id).orElseThrow(() -> ApiException.notFound("Product"));
