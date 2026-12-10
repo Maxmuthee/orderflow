@@ -1,8 +1,8 @@
 # orderflow
 
 The backend of an online shop. Customers sign up, browse a catalog and place orders. Payment happens in the
-background, and the order updates itself when the payment comes back. It is three Spring Boot services that talk
-to each other through Kafka, with PostgreSQL, Redis and JWT sign-in.
+background, and the order updates itself when the payment comes back. It is three Spring Boot services and one
+.NET service that talk to each other through Kafka, with PostgreSQL, Redis and JWT sign-in.
 
 ![One customer's whole visit, from sign-up to a declined card, ending "All steps passed"](docs/screenshots/01-demo.png)
 
@@ -16,7 +16,7 @@ stack on a fresh runner and runs each command in a real terminal.
 
 `./scripts/demo.sh` (above) walks through her visit. She orders an electric kettle and two packets of Kericho tea
 for **KES 5,097.00**. order-service answers at once with `PENDING_PAYMENT`. Moments later payment-service has
-charged her test card, the order reads `PAID`, and a notification is waiting for her. Her second order uses
+charged her test card, the order reads `PAID`, and a notification and a receipt are waiting for her. Her second order uses
 `tok_declined`, a test card that always fails, so it ends as `PAYMENT_FAILED` and the tea goes back in stock.
 
 ### 2. Every route is documented
@@ -35,7 +35,17 @@ in order. `./scripts/events.sh` prints what is on each topic:
 
 ![OrderCreated events on orders.events and PaymentResult events on payments.events](docs/screenshots/03-events.png)
 
-### 4. The catalog comes from Redis
+### 4. Her receipt comes from a C# service
+
+`receipt-service` is written in C# on .NET 10. It reads the same two topics in its own consumer group, so it sees
+every event without taking any away from the Java services. The payment can arrive before the order (the two topics
+are not ordered relative to each other), so it keeps whichever comes first and issues the receipt once it has both.
+It checks Amina's token with auth-service's public key, the same way the Java services do, and to anyone else her
+receipt doesn't exist.
+
+![Amina's receipt with its lines and total, the service's log line, and 404 for another customer](docs/screenshots/09-receipt.png)
+
+### 5. The catalog comes from Redis
 
 The catalog is public and read far more often than it changes, so order-service keeps each page in Redis for
 30 seconds. The first read of a page fills the cache (a fresh entry, `TTL 30`) and later reads are answered from
@@ -44,7 +54,7 @@ the database, not one request's speed. Each entry is plain JSON, so `redis-cli` 
 
 ![Two reads of a catalog page, the cached keys, a fresh TTL and the cached products](docs/screenshots/05-redis.png)
 
-### 5. Her sign-in: tokens rotate, and a copied one is caught
+### 6. Her sign-in: tokens rotate, and a copied one is caught
 
 Logging in returns a short-lived access token (15 minutes) and a refresh token. A refresh token works **once**:
 using it returns a new pair and retires the old one. If a retired token comes back, someone copied it, so
@@ -53,14 +63,14 @@ service logs it.
 
 ![A refresh token used twice: the second attempt is refused and the whole login is revoked](docs/screenshots/06-refresh.png)
 
-### 6. A bot hammers the sign-up form
+### 7. A bot hammers the sign-up form
 
 Sign-up, login and refresh are rate limited per client IP with Bucket4j. The counters live in Redis, so every copy
 of auth-service shares them. The sixth sign-up in a minute gets `429` with a `Retry-After` header.
 
 ![Seven sign-ups from one IP: five succeed, then 429 Too Many Requests with Retry-After](docs/screenshots/07-rate-limit.png)
 
-### 7. Page 200 of a busy customer's orders
+### 8. Page 200 of a busy customer's orders
 
 "My orders" uses keyset pagination. Instead of `OFFSET 3980`, which makes PostgreSQL read 4,000 rows and throw away
 3,980, the client sends back a cursor (the last row's `created_at` and `id`), and PostgreSQL seeks straight to it
@@ -83,8 +93,12 @@ in the `(customer_id, created_at, id)` index. With a million orders loaded, page
                        │ catalog,      │   Kafka          │ charge, refund, │
                        │ orders, outbox│ ◄────────────── │ notify, outbox  │
                        └──────┬────────┘  PaymentResult  └──────┬──────────┘
-                              ▼                                 ▼
-                 PostgreSQL "orders", Redis cache        PostgreSQL "payments"
+                              ▼              │  both topics      ▼
+                 PostgreSQL "orders",        ▼                PostgreSQL "payments"
+                 Redis cache        ┌─────────────────────┐
+  client ──JWT───────────────────►  │ receipt-service     │ ──► PostgreSQL "receipts"
+                                    │ C# / .NET 10        │
+                                    └─────────────────────┘
 ```
 
 ## Why it is split this way
@@ -94,24 +108,27 @@ in the `(customer_id, created_at, id)` index. With a million orders loaded, page
 | `auth-service` | users, passwords (bcrypt), refresh tokens, roles | The only service that holds the signing key. The others verify tokens with its public key and never see a password. |
 | `order-service` | catalog, stock, orders | Answers the customer fast, and never waits for payment. |
 | `payment-service` | payments, refunds, notifications | Slow, failure-prone work (a real provider) is kept off the request path. |
-| `common` | event records, outbox, rate limiter | Shared code, but no shared tables: each service has its own database. |
+| `receipt-service` | receipts (C#, EF Core) | A second stack reading the same events: the contract is the JSON on the topics, not shared code. |
+| `common` | event records, outbox, rate limiter | Shared Java code, but no shared tables: each service has its own database. |
 
 ## Run it
 
-Needs Docker. Java 21 and Maven only for working on the code.
+Needs Docker. Java 21 and Maven, or the .NET 10 SDK, only for working on the code.
 
 ```bash
-docker compose up -d --build --wait      # PostgreSQL, Redis, Kafka and the three services
+docker compose up -d --build --wait      # PostgreSQL, Redis, Kafka and the four services
 ./scripts/demo.sh                        # the walkthrough above
 ./scripts/events.sh orders.events        # what is on a topic
 ```
 
 Swagger UI: [auth](http://localhost:8081/swagger-ui.html), [orders](http://localhost:8082/swagger-ui.html),
-[payments](http://localhost:8083/swagger-ui.html). An admin account is created from `ADMIN_EMAIL` and
+[payments](http://localhost:8083/swagger-ui.html); receipts' OpenAPI document is at
+`http://localhost:8084/openapi/v1.json`. An admin account is created from `ADMIN_EMAIL` and
 `ADMIN_PASSWORD` (default `admin@orderflow.local` / `change-me-admin`). PostgreSQL is published on port 55432,
 so it never clashes with a local install.
 
-Tests: `mvn verify` (unit tests, then integration tests against real PostgreSQL, Redis and Kafka in Testcontainers).
+Tests: `mvn verify` for the Java services and `dotnet test --solution receipt-service/ReceiptService.slnx` for
+receipts. Both run unit tests, then integration tests against real PostgreSQL and Kafka in Testcontainers.
 
 ## API
 
@@ -128,12 +145,13 @@ Tests: `mvn verify` (unit tests, then integration tests against real PostgreSQL,
 | `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` | One order; cancel while unpaid |
 | `GET /api/admin/orders?status=&page=&size=` | All orders with page numbers (admin) |
 | `GET /api/payments/order/{orderId}`, `GET /api/notifications` | Payment for an order; your messages |
+| `GET /api/receipts/{orderId}`, `GET /api/receipts` | A receipt once paid; your 20 latest (receipt-service, .NET) |
 
 Errors are RFC 9457 problem details. Someone else's order returns `404`, not `403`, so ids can't be probed.
 
 ## How I checked it works
 
-19 tests, each aimed at a rule that would be easy to break without noticing:
+28 tests, each aimed at a rule that would be easy to break without noticing:
 
 - **auth-service, 10 integration tests:** sign-up and login, the same email in different case, field-by-field
   validation, wrong password and unknown email giving the same answer, token rotation and reuse detection,
@@ -144,14 +162,20 @@ Errors are RFC 9457 problem details. Someone else's order returns `404`, not `40
   and cancelling; cursor paging visits every order once; cache headers.
 - **payment-service, 3:** charge once even when the event is delivered twice, refund on cancel, decline rules.
 - **common, 1:** the rate limiter starts and lets traffic through when Redis is down.
+- **receipt-service, 9 (xUnit):** a receipt only its owner (or an admin) can read; the payment arriving before the
+  order, and each event twice, still giving exactly one receipt; refunds; no receipt for a declined card; no token,
+  no receipt; money formatting; and reading Java's nanosecond timestamps, which .NET's parser refuses as they are.
 
-![mvn verify: all modules pass](docs/screenshots/08-tests.png)
+![mvn verify and dotnet test: everything passes](docs/screenshots/08-tests.png)
 
-CI ([`ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` on every push, then builds the real images, starts
-the stack with Docker Compose and runs `./scripts/demo.sh` against it.
+CI ([`ci.yml`](.github/workflows/ci.yml)) runs `mvn verify` and the .NET tests on every push, then builds the real
+images, starts the stack with Docker Compose and runs `./scripts/demo.sh` against it.
 
 ### Bugs the checks caught
 
+- **A vulnerable package nobody asked for.** The first build of receipt-service failed, on purpose: warnings are
+  errors there, and NuGet flagged `Microsoft.Bcl.Cryptography` 10.0.2 (pulled in by the JWT library) for a
+  high-severity advisory. It is now pinned to the fixed 10.0.16.
 - **Services refused to start when Redis was slow.** The first full `docker compose up` on a busy machine left
   auth-service and order-service dead: the rate limiter opened its Redis connection at startup with a 500 ms
   timeout, and the handshake took longer. A limiter meant to *fail open* had taken the service down. It now
@@ -183,6 +207,5 @@ the stack with Docker Compose and runs `./scripts/demo.sh` against it.
 ## What I'd do next
 
 - Deploy to Azure (Container Apps with Azure Database for PostgreSQL and Azure Cache for Redis).
-- A notification consumer in .NET, to show a second stack reading the same events.
 - Publish images to GHCR so the gateway repo can pull them instead of building them.
 - Tracing across the Kafka hop with OpenTelemetry.
