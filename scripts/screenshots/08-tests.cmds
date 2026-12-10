@@ -1,1 +1,3 @@
 mvn -B -ntp verify 2>&1 | grep -E 'Tests run:|Reactor Summary|SUCCESS \[|BUILD' | grep -v 'Tests run:.*in io'
+
+(cd receipt-service && dotnet test --solution ReceiptService.slnx 2>&1 | grep -E 'Test run summary|total:|failed:|succeeded:')

@@ -1,0 +1,5 @@
+curl -s localhost:8084/api/receipts/$ORDER -H "Authorization: Bearer $TOKEN" | jq
+
+docker compose logs receipt | grep -oE 'issued receipt .*'
+
+curl -s -o /dev/null -w '%{http_code}  Otieno asks for it\n' localhost:8084/api/receipts/$ORDER -H "Authorization: Bearer $OTHER"
