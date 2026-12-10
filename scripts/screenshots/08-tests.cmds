@@ -1,0 +1,1 @@
+mvn -B -ntp verify | grep -E 'Tests run:|Reactor Summary|SUCCESS \[|BUILD' | grep -v 'Tests run:.*in io'

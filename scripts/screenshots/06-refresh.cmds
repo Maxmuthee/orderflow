@@ -1,0 +1,9 @@
+R1=$(curl -s localhost:8081/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"amina.wanjiru@example.co.ke","password":"Nyama-choma-2026"}' | jq -r .refreshToken)
+
+curl -s localhost:8081/api/auth/refresh -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$R1\"}" \
+  | jq '{tokenType, expiresIn, refreshToken: (.refreshToken[:10] + "…")}'
+
+curl -s localhost:8081/api/auth/refresh -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$R1\"}" | jq
+
+docker compose logs auth | grep -o 'refresh token reuse.*'

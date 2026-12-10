@@ -1,0 +1,3 @@
+./scripts/events.sh orders.events
+
+./scripts/events.sh payments.events

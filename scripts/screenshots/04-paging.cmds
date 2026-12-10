@@ -1,0 +1,3 @@
+docker compose exec -T postgres psql -q -U orderflow -d orders < scripts/bench/seed-orders.sql
+
+docker compose exec -T postgres psql -U orderflow -d orders < scripts/bench/paging.sql | cut -c -116
