@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ReceiptService.Data;
+using ReceiptService.Kafka;
+using ReceiptService.Receipts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -7,6 +9,10 @@ builder.Services.AddDbContext<ReceiptsDb>(o => o
     .UseNpgsql(builder.Configuration.GetConnectionString("Receipts"))
     .UseSnakeCaseNamingConvention());
 builder.Services.AddHealthChecks().AddDbContextCheck<ReceiptsDb>();
+
+builder.Services.AddScoped<ReceiptLedger>();
+builder.Services.AddOptions<KafkaOptions>().BindConfiguration("Kafka").ValidateOnStart();
+builder.Services.AddHostedService<EventsConsumer>();
 
 var app = builder.Build();
 
