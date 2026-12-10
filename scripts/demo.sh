@@ -6,6 +6,7 @@ set -euo pipefail
 AUTH=${AUTH_URL:-http://localhost:8081}
 ORDERS=${ORDER_URL:-http://localhost:8082}
 PAYMENTS=${PAYMENT_URL:-http://localhost:8083}
+RECEIPTS=${RECEIPT_URL:-http://localhost:8084}
 EMAIL=${DEMO_EMAIL:-amina.wanjiru@example.co.ke}
 PASSWORD=Nyama-choma-2026
 
@@ -82,5 +83,19 @@ echo "   empty order             -> $CODE"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' "$ORDERS/api/admin/orders" -H "Authorization: Bearer $TOKEN")
 echo "   customer on admin route -> $CODE"
 [ "$CODE" = 403 ] || fail "expected 403"
+
+bold "9. Her receipt, from the C# service"
+for _ in $(seq 1 40); do
+  RECEIPT=$(curl -s "$RECEIPTS/api/receipts/$ORDER_ID" -H "Authorization: Bearer $TOKEN")
+  [ "$(echo "$RECEIPT" | jq -r '.number // empty')" != "" ] && break
+  sleep 0.25
+done
+echo "$RECEIPT" | jq -r '"   \(.number)  \(.status)",
+  (.lines[] | "   \(.quantity) x \(.name | .[0:30] | . + (" " * (30 - length)))  \(.lineTotal)"),
+  "   total \(.total)"'
+[ "$(echo "$RECEIPT" | jq -r .total)" = "KES 5,097.00" ] || fail "receipt total is wrong: $RECEIPT"
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "$RECEIPTS/api/receipts/$DECLINED" -H "Authorization: Bearer $TOKEN")
+echo "   declined order         -> $CODE (no receipt)"
+[ "$CODE" = 404 ] || fail "expected 404 for the declined order"
 
 printf '\n\033[32mAll steps passed.\033[0m\n'
