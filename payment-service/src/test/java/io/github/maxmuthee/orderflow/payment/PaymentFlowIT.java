@@ -129,7 +129,7 @@ class PaymentFlowIT {
 
     OrderCreatedEvent orderCreated(UUID order, UUID customer, String token, long total) {
         return new OrderCreatedEvent(UUID.randomUUID(), order, customer, "amina@example.co.ke", total, "KES", token,
-                List.of(new OrderCreatedEvent.Line(UUID.randomUUID(), "KTL-ELEC-17", 1, total)), Instant.now());
+                List.of(new OrderCreatedEvent.Line(UUID.randomUUID(), "KTL-ELEC-17", "Electric kettle 1.7 L", 1, total)), Instant.now());
     }
 
     void send(UUID key, String type, Object event) {

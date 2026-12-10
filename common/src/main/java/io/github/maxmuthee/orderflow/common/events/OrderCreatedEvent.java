@@ -21,6 +21,6 @@ public record OrderCreatedEvent(
 
     public static final String TYPE = "OrderCreated";
 
-    public record Line(UUID productId, String sku, int quantity, long unitPriceCents) {
+    public record Line(UUID productId, String sku, String name, int quantity, long unitPriceCents) {
     }
 }

@@ -80,7 +80,7 @@ public class OrderService {
                 UUID.randomUUID(), order.getId(), customerId, customerEmail, order.getTotalCents(),
                 order.getCurrency(), token,
                 order.getItems().stream().map(i -> new OrderCreatedEvent.Line(i.getProductId(), i.getSku(),
-                        i.getQuantity(), i.getUnitPriceCents())).toList(),
+                        i.getProductName(), i.getQuantity(), i.getUnitPriceCents())).toList(),
                 Instant.now()));
         return new Placed(OrderView.of(order), false);
     }
