@@ -1,0 +1,59 @@
+package io.github.maxmuthee.orderflow.order.product;
+
+import java.util.UUID;
+
+import io.github.maxmuthee.orderflow.order.product.ProductViews.CreateProduct;
+import io.github.maxmuthee.orderflow.order.product.ProductViews.ProductPage;
+import io.github.maxmuthee.orderflow.order.product.ProductViews.ProductView;
+import io.github.maxmuthee.orderflow.order.product.ProductViews.UpdateProduct;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@Tag(name = "products")
+class ProductController {
+
+    private final ProductService products;
+
+    ProductController(ProductService products) {
+        this.products = products;
+    }
+
+    @GetMapping("/api/products")
+    @Operation(summary = "Active products by name, paged (public)")
+    ProductPage list(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return products.list(Math.max(page, 0), Math.clamp(size, 1, 100));
+    }
+
+    @GetMapping("/api/products/{id}")
+    @Operation(summary = "One product (public)")
+    ProductView get(@PathVariable UUID id) {
+        return products.get(id);
+    }
+
+    @PostMapping("/api/admin/products")
+    @ResponseStatus(HttpStatus.CREATED)
+    @SecurityRequirement(name = "bearer")
+    @Operation(summary = "Add a product (admin)")
+    ProductView create(@Valid @RequestBody CreateProduct req) {
+        return products.create(req);
+    }
+
+    @PutMapping("/api/admin/products/{id}")
+    @SecurityRequirement(name = "bearer")
+    @Operation(summary = "Change a product's name, price, stock or visibility (admin)")
+    ProductView update(@PathVariable UUID id, @Valid @RequestBody UpdateProduct req) {
+        return products.update(id, req);
+    }
+}
