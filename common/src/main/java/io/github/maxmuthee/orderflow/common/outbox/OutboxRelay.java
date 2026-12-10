@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import java.nio.charset.StandardCharsets;
+
+import io.github.maxmuthee.orderflow.common.events.Topics;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,21 +42,23 @@ public class OutboxRelay {
     public int publishBatch() {
         Integer sent = tx.execute(status -> {
             List<Row> rows = jdbc.query("""
-                    select id, aggregate_id, topic, payload::text as payload
+                    select id, aggregate_id, event_type, topic, payload::text as payload
                     from outbox_events
                     where published_at is null
                     order by id
                     limit ?
                     for update skip locked
                     """, (rs, i) -> new Row(rs.getLong("id"), rs.getString("aggregate_id"),
-                    rs.getString("topic"), rs.getString("payload")), batchSize);
+                    rs.getString("event_type"), rs.getString("topic"), rs.getString("payload")), batchSize);
             if (rows.isEmpty()) {
                 return 0;
             }
             List<CompletableFuture<?>> futures = new ArrayList<>(rows.size());
             for (Row row : rows) {
                 // keyed by aggregate id: all events for one order land on one partition, in order
-                futures.add(kafka.send(row.topic(), row.aggregateId(), row.payload()));
+                var record = new ProducerRecord<>(row.topic(), row.aggregateId(), row.payload());
+                record.headers().add(Topics.EVENT_TYPE_HEADER, row.eventType().getBytes(StandardCharsets.UTF_8));
+                futures.add(kafka.send(record));
             }
             try {
                 CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).get(10, TimeUnit.SECONDS);
@@ -76,6 +82,6 @@ public class OutboxRelay {
                 (double) retention.toSeconds());
     }
 
-    private record Row(long id, String aggregateId, String topic, String payload) {
+    private record Row(long id, String aggregateId, String eventType, String topic, String payload) {
     }
 }

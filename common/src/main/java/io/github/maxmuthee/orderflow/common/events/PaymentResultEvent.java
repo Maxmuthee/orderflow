@@ -17,5 +17,6 @@ public record PaymentResultEvent(
 
     public static final String TYPE = "PaymentResult";
 
-    public enum Status { SUCCEEDED, FAILED }
+    /** REFUNDED: the order was cancelled after the charge went through. */
+    public enum Status { SUCCEEDED, FAILED, REFUNDED }
 }
