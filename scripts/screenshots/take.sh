@@ -13,6 +13,6 @@ python3 $S/page.py http://localhost:8082/swagger-ui/index.html "$OUT/02-swagger.
 shot 05-redis --cols 110 --rows 26
 shot 06-refresh --cols 112 --rows 30 --setup $S/amina.sh
 sleep 65   # let the per-IP sign-up bucket refill, so the next shot starts from a full one
-shot 07-rate-limit --cols 112 --rows 16
+shot 07-rate-limit --cols 112 --rows 26
 shot 04-paging --cols 120 --rows 44 --timeout 600
 shot 08-tests --cols 110 --rows 36 --timeout 1500

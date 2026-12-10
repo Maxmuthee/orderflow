@@ -1,6 +1,5 @@
 -- Page 200 (rows 3,981-4,000) of one customer's orders, two ways.
 \pset footer off
-\timing off
 \echo '== OFFSET: Postgres reads 4,000 rows and throws 3,980 away'
 explain (analyze, costs off, summary on, buffers off)
 select id, status, total_cents, created_at from orders
