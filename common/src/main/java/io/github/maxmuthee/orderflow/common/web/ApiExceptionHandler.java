@@ -3,6 +3,7 @@ package io.github.maxmuthee.orderflow.common.web;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -22,6 +23,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail api(ApiException e) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
         pd.setTitle(e.status().getReasonPhrase());
+        return pd;
+    }
+
+    /** Two writers changed the same row at once; the loser can safely retry. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ProblemDetail concurrentUpdate(OptimisticLockingFailureException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The resource was changed by another request; reload and try again");
+        pd.setTitle("Conflict");
         return pd;
     }
 
