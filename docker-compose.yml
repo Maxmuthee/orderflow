@@ -1,0 +1,103 @@
+# Everything orderflow needs, on one machine:  docker compose up --build
+# Swagger UIs: http://localhost:8081/swagger-ui.html (auth), :8082 (orders), :8083 (payments)
+
+x-service-env: &service-env
+  DB_HOST: postgres
+  DB_USER: orderflow
+  DB_PASSWORD: orderflow
+  REDIS_HOST: redis
+  KAFKA_BOOTSTRAP: kafka:9092
+  AUTH_JWKS_URI: http://auth:8081/.well-known/jwks.json
+  JAVA_TOOL_OPTIONS: -Xmx256m -XX:+ExitOnOutOfMemoryError
+
+x-healthcheck: &actuator-health
+  interval: 5s
+  timeout: 3s
+  retries: 30
+  start_period: 20s
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: orderflow
+      POSTGRES_PASSWORD: orderflow
+    ports: ["55432:5432"]  # 55432 so it never clashes with a local Postgres
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderflow"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka-native:4.4.0
+    ports: ["29092:29092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # services create their topics with the right partition count; never guess one
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+  auth:
+    build: { context: ., args: { SERVICE: auth-service } }
+    image: orderflow/auth-service
+    environment:
+      <<: *service-env
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@orderflow.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-admin}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+    ports: ["8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness || exit 1"]
+      <<: *actuator-health
+
+  order:
+    build: { context: ., args: { SERVICE: order-service } }
+    image: orderflow/order-service
+    environment: *service-env
+    ports: ["8082:8082"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness || exit 1"]
+      <<: *actuator-health
+
+  payment:
+    build: { context: ., args: { SERVICE: payment-service } }
+    image: orderflow/payment-service
+    environment: *service-env
+    ports: ["8083:8083"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness || exit 1"]
+      <<: *actuator-health
+
+volumes:
+  pgdata:
