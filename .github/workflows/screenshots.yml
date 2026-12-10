@@ -9,7 +9,7 @@ on:
 jobs:
   shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -17,6 +17,9 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: receipt-service/global.json
       - name: Tools for terminal and browser shots
         run: |
           sudo apt-get update -q
