@@ -187,6 +187,15 @@ class OrderFlowIT {
     }
 
     @Test
+    void catalogIsPubliclyCacheableButOrdersAreNot() {
+        var catalog = http.get().uri("/api/products").retrieve().toBodilessEntity();
+        assertThat(catalog.getHeaders().getCacheControl()).isEqualTo("max-age=30, public");
+        var orders = http.get().uri("/api/orders").header("Authorization", "Bearer " + token).retrieve()
+                .toBodilessEntity();
+        assertThat(orders.getHeaders().getCacheControl()).contains("no-store");
+    }
+
+    @Test
     void cursorPagingVisitsEveryOrderOnceNewestFirst() {
         List<String> placed = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
