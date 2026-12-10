@@ -23,3 +23,15 @@ jobs:
         with:
           name: test-reports
           path: '**/target/*-reports/'
+
+  # builds the real images, starts the whole stack and walks a customer through it
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait
+      - run: ./scripts/demo.sh
+      - if: failure()
+        run: docker compose logs --no-color | tail -300
