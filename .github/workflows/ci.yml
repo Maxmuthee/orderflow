@@ -29,10 +29,24 @@ jobs:
           name: test-reports
           path: '**/target/*-reports/'
 
+  receipt-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: receipt-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: receipt-service/global.json
+      # unit tests, then integration tests against real PostgreSQL and Kafka (Testcontainers)
+      - run: dotnet test --solution ReceiptService.slnx
+
   # builds the real images, starts the whole stack and walks a customer through it
   e2e:
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, receipt-service]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
