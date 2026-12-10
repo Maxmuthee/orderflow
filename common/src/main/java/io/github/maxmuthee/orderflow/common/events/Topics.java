@@ -10,6 +10,11 @@ public final class Topics {
     public static final String PAYMENT_EVENTS = "payments.events";
     public static final String EVENT_TYPE_HEADER = "event-type";
     public static final String DLT_SUFFIX = ".dlt";
+    /**
+     * Every service declares every topic it touches with this count, so whichever starts
+     * first creates them correctly and no consumer ever subscribes to a missing topic.
+     */
+    public static final int PARTITIONS = 3;
 
     private Topics() {
     }

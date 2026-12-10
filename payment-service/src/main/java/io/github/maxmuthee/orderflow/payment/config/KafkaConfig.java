@@ -15,13 +15,19 @@ import tools.jackson.core.JacksonException;
 @Configuration
 public class KafkaConfig {
 
+    // both topics, not just the one this service writes: see Topics.PARTITIONS
     @Bean
-    NewTopic paymentEvents() {
-        return TopicBuilder.name(Topics.PAYMENT_EVENTS).partitions(3).replicas(1).build();
+    NewTopic orderEvents() {
+        return TopicBuilder.name(Topics.ORDER_EVENTS).partitions(Topics.PARTITIONS).replicas(1).build();
     }
 
     @Bean
-    NewTopic orderEventsDeadLetter() {
+    NewTopic paymentEvents() {
+        return TopicBuilder.name(Topics.PAYMENT_EVENTS).partitions(Topics.PARTITIONS).replicas(1).build();
+    }
+
+    @Bean
+    NewTopic deadLetters() {
         return TopicBuilder.name(Topics.ORDER_EVENTS + Topics.DLT_SUFFIX).partitions(1).replicas(1).build();
     }
 
