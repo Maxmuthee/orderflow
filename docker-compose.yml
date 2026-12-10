@@ -1,5 +1,6 @@
 # Everything orderflow needs, on one machine:  docker compose up --build
 # Swagger UIs: http://localhost:8081/swagger-ui.html (auth), :8082 (orders), :8083 (payments)
+# Receipts (.NET): http://localhost:8084/api/receipts, OpenAPI at :8084/openapi/v1.json
 
 x-service-env: &service-env
   DB_HOST: postgres
@@ -97,6 +98,23 @@ services:
       kafka: { condition: service_started }
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health/readiness || exit 1"]
+      <<: *actuator-health
+
+  # the .NET service: builds receipts from the same Kafka events, in its own consumer group
+  receipt:
+    build: ./receipt-service
+    image: orderflow/receipt-service
+    environment:
+      ConnectionStrings__Receipts: Host=postgres;Database=receipts;Username=orderflow;Password=orderflow
+      Kafka__BootstrapServers: kafka:9092
+      Auth__JwksUri: http://auth:8081/.well-known/jwks.json
+    ports: ["8084:8084"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    healthcheck:
+      # the ASP.NET image has no curl or wget; bash can speak HTTP over /dev/tcp
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8084 && printf 'GET /health HTTP/1.0\r\n\r\n' >&3 && grep -q Healthy <&3"]
       <<: *actuator-health
 
 volumes:
